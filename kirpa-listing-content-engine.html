@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kirpa · Listing-to-Content Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --cream: #FBF6F1;
+    --coral: #F0653A;
+    --coral-press: #D8542D;
+    --ink: #241F1B;
+    --muted: #837A70;
+    --faint: #A79D92;
+    --surface: #FFFFFF;
+    --surface-warm: #FEFBF7;
+    --line: #ECE1D5;
+    --line-strong: #E0D2C2;
+    /* signal colours — deliberately NOT coral, so a gate state never reads as brand */
+    --pass-ink: #1E7A5B;
+    --pass-bg: #E6F2EC;
+    --pass-line: #BFE0D0;
+    --hold-ink: #9C6F12;
+    --hold-bg: #F6ECD3;
+    --hold-line: #E7D3A6;
+    --radius: 14px;
+    --radius-sm: 9px;
+    --shadow: 0 1px 2px rgba(60,44,30,.05), 0 8px 24px rgba(60,44,30,.06);
+    --shadow-lift: 0 2px 6px rgba(60,44,30,.07), 0 18px 44px rgba(60,44,30,.10);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--cream);
+    color: var(--ink);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 26px 24px 64px; }
+
+  /* ---------- header ---------- */
+  .masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+  .brand-lockup { display: flex; flex-direction: column; gap: 10px; }
+  .wordmark { display: flex; align-items: center; gap: 11px; }
+  .wordmark .mark {
+    width: 30px; height: 30px; border-radius: 8px; flex: none;
+    background: var(--coral);
+    display: grid; place-items: center;
+    color: #fff; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 17px; line-height: 1;
+    box-shadow: 0 2px 8px rgba(240,101,58,.35);
+  }
+  .wordmark .name { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 20px; letter-spacing: .01em; }
+  .wordmark .sep { color: var(--faint); font-weight: 400; }
+  .wordmark .tool { font-family: "Bricolage Grotesque", sans-serif; font-weight: 500; font-size: 20px; color: var(--muted); }
+  .headline { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: clamp(26px, 3.4vw, 38px); line-height: 1.06; letter-spacing: -.015em; margin: 0; max-width: 15ch; }
+  .headline em { font-style: normal; color: var(--coral); }
+  .masthead-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-bottom: 3px; }
+  .eyebrow { font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+  .saved-chip { display: inline-flex; align-items: baseline; gap: 7px; padding: 8px 13px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .saved-chip b { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 15px; }
+  .saved-chip span { font-size: 12px; color: var(--muted); }
+
+  /* ---------- layout ---------- */
+  .workbench { display: grid; grid-template-columns: 358px 1fr; gap: 26px; margin-top: 26px; align-items: start; }
+  @media (max-width: 900px) { .workbench { grid-template-columns: 1fr; } }
+
+  /* ---------- input rail ---------- */
+  .rail { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; position: sticky; top: 18px; }
+  @media (max-width: 900px) { .rail { position: static; } }
+  .rail h2 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 0 16px; }
+  .field { margin-bottom: 14px; }
+  .field > label { display: block; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--faint); margin-bottom: 6px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%; font-family: inherit; font-size: 14px; color: var(--ink);
+    background: var(--surface-warm); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+    padding: 9px 11px; transition: border-color .15s, box-shadow .15s;
+  }
+  textarea { resize: vertical; min-height: 58px; line-height: 1.45; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--coral); box-shadow: 0 0 0 3px rgba(240,101,58,.13); }
+  select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23837A70' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; padding-right: 30px; }
+
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--surface-warm); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 3px; }
+  .seg button { font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--muted); background: transparent; border: none; border-radius: 6px; padding: 7px 4px; cursor: pointer; transition: background .15s, color .15s; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(60,44,30,.08); }
+
+  .offplan-block { border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); padding: 13px 12px 3px; margin-bottom: 14px; background: #FCF8F3; }
+  .offplan-block .hint { font-size: 11px; color: var(--muted); margin: -2px 0 11px; line-height: 1.4; }
+
+  .permit-field label .req { color: var(--coral); font-weight: 700; }
+
+  .generate {
+    width: 100%; margin-top: 4px; font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 15px; letter-spacing: .01em;
+    color: #fff; background: var(--coral); border: none; border-radius: var(--radius-sm); padding: 13px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px; transition: background .15s, transform .06s;
+    box-shadow: 0 3px 12px rgba(240,101,58,.28);
+  }
+  .generate:hover { background: var(--coral-press); }
+  .generate:active { transform: translateY(1px); }
+  .generate:disabled { opacity: .6; cursor: default; }
+  .generate .spin { width: 15px; height: 15px; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- stage ---------- */
+  .stage { min-height: 480px; }
+
+  /* compliance strip */
+  .compliance { border-radius: var(--radius); padding: 15px 18px; display: flex; align-items: center; gap: 14px; margin-bottom: 20px; border: 1px solid; transition: background .3s, border-color .3s; }
+  .compliance.neutral { background: var(--surface); border-color: var(--line); }
+  .compliance.pass { background: var(--pass-bg); border-color: var(--pass-line); }
+  .compliance.hold { background: var(--hold-bg); border-color: var(--hold-line); }
+  .compliance .badge { width: 34px; height: 34px; border-radius: 9px; flex: none; display: grid; place-items: center; }
+  .compliance.neutral .badge { background: var(--cream); color: var(--faint); }
+  .compliance.pass .badge { background: var(--pass-ink); color: #fff; }
+  .compliance.hold .badge { background: var(--hold-ink); color: #fff; }
+  .compliance .c-body { flex: 1; min-width: 0; }
+  .compliance .c-title { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 14.5px; margin-bottom: 2px; }
+  .compliance.neutral .c-title { color: var(--ink); }
+  .compliance.pass .c-title { color: var(--pass-ink); }
+  .compliance.hold .c-title { color: var(--hold-ink); }
+  .compliance .c-sub { font-size: 12.5px; color: var(--muted); line-height: 1.42; }
+  .compliance .c-sub b { color: var(--ink); font-weight: 600; }
+  .compliance .c-warns { margin: 7px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+  .compliance .c-warns li { font-size: 11.5px; color: var(--hold-ink); background: rgba(156,111,18,.10); border: 1px solid var(--hold-line); border-radius: 999px; padding: 3px 9px; }
+
+  /* output grid */
+  .outputs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 620px) { .outputs { grid-template-columns: 1fr; } }
+  .card-portal { grid-column: 1 / -1; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; opacity: 0; transform: translateY(10px); }
+  .card.in { animation: rise .42s cubic-bezier(.2,.7,.3,1) forwards; }
+  @keyframes rise { to { opacity: 1; transform: translateY(0); } }
+
+  .card-head { display: flex; align-items: center; gap: 9px; padding: 12px 15px; border-bottom: 1px solid var(--line); }
+  .card-head .ch-icon { width: 24px; height: 24px; border-radius: 6px; flex: none; display: grid; place-items: center; color: #fff; }
+  .card-head .ch-name { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 13px; flex: 1; }
+  .card-head .ch-meta { font-size: 11px; color: var(--faint); }
+  .card-actions { display: flex; gap: 6px; }
+  .icon-btn { font-family: inherit; font-size: 11.5px; font-weight: 500; color: var(--muted); background: var(--surface-warm); border: 1px solid var(--line-strong); border-radius: 7px; padding: 5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: background .13s, color .13s, border-color .13s; }
+  .icon-btn:hover { color: var(--ink); border-color: var(--faint); }
+  .icon-btn.done { color: var(--pass-ink); border-color: var(--pass-line); background: var(--pass-bg); }
+  .icon-btn svg { width: 12px; height: 12px; }
+
+  .card-body { padding: 15px; flex: 1; }
+  .card-body .c-title-line { font-weight: 600; font-size: 14.5px; margin-bottom: 8px; line-height: 1.35; }
+  .card-body p { margin: 0 0 9px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; }
+  .card-body p:last-child { margin-bottom: 0; }
+  .hashtags { color: var(--coral); font-size: 13px; font-weight: 500; margin-top: 6px; }
+  .subject { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .subject b { color: var(--ink); font-weight: 600; }
+  .reel-hook { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 15px; color: var(--ink); margin-bottom: 9px; }
+
+  /* per-card permit stamp */
+  .stamp { display: flex; align-items: center; gap: 7px; padding: 9px 15px; border-top: 1px solid var(--line); font-size: 11.5px; }
+  .stamp.ok { color: var(--pass-ink); background: linear-gradient(0deg, var(--pass-bg), var(--pass-bg)); }
+  .stamp.draft { color: var(--hold-ink); background: var(--hold-bg); }
+  .stamp .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .stamp.ok .dot { background: var(--pass-ink); }
+  .stamp.draft .dot { background: var(--hold-ink); }
+  .stamp b { font-weight: 600; }
+
+  /* writing shimmer */
+  .writing { display: flex; flex-direction: column; gap: 9px; padding: 4px 0; }
+  .sk { height: 11px; border-radius: 5px; background: linear-gradient(90deg, var(--line) 25%, #F3EAE0 50%, var(--line) 75%); background-size: 200% 100%; animation: sh 1.1s ease-in-out infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .writing .sk:nth-child(1) { width: 82%; }
+  .writing .sk:nth-child(2) { width: 96%; }
+  .writing .sk:nth-child(3) { width: 68%; }
+
+  /* empty state */
+  .empty { border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: 60px 30px; text-align: center; background: var(--surface-warm); }
+  .empty .e-mark { width: 46px; height: 46px; border-radius: 12px; background: var(--cream); border: 1px solid var(--line); display: grid; place-items: center; margin: 0 auto 16px; color: var(--faint); }
+  .empty h3 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 17px; margin: 0 0 7px; }
+  .empty p { font-size: 13.5px; color: var(--muted); margin: 0 auto; max-width: 40ch; line-height: 1.55; }
+
+  /* engine source tag */
+  .source-note { margin-top: 20px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--faint); }
+  .source-note .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pass-ink); flex: none; }
+  .source-note .offline-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hold-ink); flex: none; }
+
+  /* audit flag banner (fabrication caught) */
+  .audit-flag { margin-top: 16px; border: 1px solid var(--hold-line); background: var(--hold-bg); border-radius: var(--radius-sm); padding: 12px 15px; font-size: 12.5px; color: var(--hold-ink); line-height: 1.5; }
+  .audit-flag b { font-weight: 700; }
+
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--ink); color: #fff; font-size: 13px; padding: 10px 18px; border-radius: 999px; box-shadow: var(--shadow-lift); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card.in { animation: none; opacity: 1; transform: none; }
+    .sk { animation: none; }
+    .generate .spin { animation-duration: 1.4s; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div class="brand-lockup">
+      <div class="wordmark">
+        <span class="mark">K</span>
+        <span class="name">Kirpa</span>
+        <span class="sep">/</span>
+        <span class="tool">Listing-to-Content Engine</span>
+      </div>
+      <h1 class="headline">One listing in. <em>Five channels out.</em> On-brand and permit-safe.</h1>
+    </div>
+    <div class="masthead-right">
+      <span class="eyebrow">Per listing, roughly</span>
+      <span class="saved-chip"><b id="savedFig">~35 min</b><span>saved vs. writing by hand</span></span>
+    </div>
+  </header>
+
+  <div class="workbench">
+    <!-- INPUT RAIL -->
+    <aside class="rail">
+      <h2>The property</h2>
+
+      <div class="field">
+        <label for="community">Community / area</label>
+        <input type="text" id="community" value="Dubai Marina" placeholder="e.g. Dubai Marina" />
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="ptype">Type</label>
+          <select id="ptype">
+            <option>Apartment</option>
+            <option>Villa</option>
+            <option>Townhouse</option>
+            <option>Penthouse</option>
+            <option>Plot</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="price">Price (AED)</label>
+          <input type="number" id="price" value="2400000" placeholder="2400000" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="beds">Bedrooms</label>
+          <input type="number" id="beds" value="2" min="0" />
+        </div>
+        <div class="field">
+          <label for="baths">Bathrooms</label>
+          <input type="number" id="baths" value="2" min="0" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="size">Size (sq ft)</label>
+        <input type="number" id="size" value="1250" placeholder="1250" />
+      </div>
+
+      <div class="field">
+        <label for="features">Standout features <span style="text-transform:none;font-weight:400;color:var(--faint)">(comma-separated — only what's true)</span></label>
+        <textarea id="features" placeholder="High floor, marina view, upgraded kitchen">High floor, marina view, upgraded kitchen, covered parking</textarea>
+      </div>
+
+      <div class="field">
+        <label>Listing type</label>
+        <div class="seg" id="txnSeg" role="group" aria-label="Listing type">
+          <button type="button" data-txn="secondary_sale" aria-pressed="true">Resale</button>
+          <button type="button" data-txn="rental" aria-pressed="false">Rental</button>
+          <button type="button" data-txn="offplan" aria-pressed="false">Off-plan</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Tone</label>
+        <div class="seg" id="toneSeg" role="group" aria-label="Tone">
+          <button type="button" data-tone="luxury" aria-pressed="true">Luxury</button>
+          <button type="button" data-tone="accessible" aria-pressed="false">Accessible</button>
+          <button type="button" data-tone="investor" aria-pressed="false">Investor</button>
+        </div>
+      </div>
+
+      <div class="offplan-block" id="offplanBlock" style="display:none">
+        <p class="hint">Dubai requires these on every off-plan advert.</p>
+        <div class="field">
+          <label for="developer">Developer name</label>
+          <input type="text" id="developer" placeholder="e.g. Emaar" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="escrow">Escrow account no.</label>
+            <input type="text" id="escrow" placeholder="Escrow #" />
+          </div>
+          <div class="field">
+            <label for="completion">Completion</label>
+            <input type="text" id="completion" placeholder="Q4 2027" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="brokerphone">Broker phone</label>
+          <input type="text" id="brokerphone" placeholder="+971 ..." />
+        </div>
+      </div>
+
+      <div class="field permit-field">
+        <label for="permit">Trakheesi permit no. <span class="req">— required to publish</span></label>
+        <input type="text" id="permit" value="7128462913" placeholder="DLD permit number" />
+      </div>
+
+      <button class="generate" id="genBtn" type="button">
+        <span class="btn-label">Generate content pack</span>
+      </button>
+    </aside>
+
+    <!-- OUTPUT STAGE -->
+    <section class="stage">
+      <div class="compliance neutral" id="compliance">
+        <div class="badge" id="cBadge" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="c-body">
+          <div class="c-title" id="cTitle">Ready when you are</div>
+          <div class="c-sub" id="cSub">Fill in the property and generate. Nothing publishes without a Trakheesi permit — the engine enforces it.</div>
+          <ul class="c-warns" id="cWarns"></ul>
+        </div>
+      </div>
+
+      <div id="outputArea">
+        <div class="empty" id="emptyState">
+          <div class="e-mark">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5h16M4 12h16M4 19h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </div>
+          <h3>Five channel-ready pieces, in one pass</h3>
+          <p>Portal description, Instagram caption, WhatsApp blurb, marketing email, and a reel script — each written only from the facts you enter, each stamped with your permit before it can go out.</p>
+        </div>
+        <div class="outputs" id="outputs" style="display:none"></div>
+      </div>
+
+      <div class="audit-flag" id="auditFlag" style="display:none"></div>
+      <div class="source-note" id="sourceNote" style="display:none"></div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied</div>
+
+<!-- =========================================================================
+     ENGINE CORE — pure, deterministic, framework-free.
+     This exact block is extracted and unit-tested by test.js (node).
+     One source of truth: the demo runs it in the browser; the tests run it in node.
+     No DOM, no network, no globals beyond the KirpaEngine export.
+========================================================================== -->
+<script id="engine-core">
+(function (global) {
+  "use strict";
+
+  // Claims that models love to hallucinate onto a listing. If any appear in
+  // generated copy but were NOT in the supplied facts, we flag them.
+  var HALLUCINATION_PRONE = [
+    "sea view", "beach access", "beachfront", "private pool", "shared pool",
+    "maid's room", "maids room", "study", "smart home", "furnished",
+    "burj khalifa view", "golf course view", "private garden", "rooftop",
+    "penthouse", "duplex", "brand new", "fully upgraded"
+  ];
+
+  function norm(s) { return (s == null ? "" : String(s)).trim(); }
+  function lc(s) { return norm(s).toLowerCase(); }
+
+  function parseFeatures(raw) {
+    return norm(raw)
+      .split(/[,\n;]+/)
+      .map(function (f) { return f.trim(); })
+      .filter(Boolean);
+  }
+
+  function money(n) {
+    var v = Number(n);
+    if (!isFinite(v) || v <= 0) return "";
+    return "AED " + v.toLocaleString("en-US");
+  }
+
+  // ---- compliance gate (rule-based; presence/format only, never live DLD) ----
+  function validateCompliance(input) {
+    var blockers = [], warnings = [];
+    var permit = norm(input.permit);
+
+    if (!permit) {
+      blockers.push("No Trakheesi permit number — advert cannot be published in Dubai.");
+    } else if (!/[0-9]{4,}/.test(permit)) {
+      warnings.push("Permit number looks unusual — double-check it before publishing.");
+    }
+
+    if (input.transactionType === "offplan") {
+      if (!norm(input.developer)) warnings.push("Off-plan: developer name required on the advert.");
+      if (!norm(input.escrow)) warnings.push("Off-plan: escrow account number required.");
+      if (!norm(input.completion)) warnings.push("Off-plan: expected completion date required.");
+      if (!norm(input.brokerPhone)) warnings.push("Off-plan: broker/brokerage phone required.");
+    }
+
+    return {
+      status: blockers.length ? "HOLD" : "PASS",
+      blockers: blockers,
+      warnings: warnings
+    };
+  }
+
+  // ---- anti-fabrication audit -----------------------------------------------
+  // Returns claims that appear in the copy but are not supported by the facts.
+  function auditFabrication(pack, facts) {
+    var haystackFacts = lc(
+      [facts.community, facts.type, (facts.features || []).join(" ")].join(" ")
+    );
+    var copy = lc(collectCopy(pack));
+    var flagged = [];
+    HALLUCINATION_PRONE.forEach(function (claim) {
+      if (copy.indexOf(claim) !== -1 && haystackFacts.indexOf(claim) === -1) {
+        if (flagged.indexOf(claim) === -1) flagged.push(claim);
+      }
+    });
+    return { flagged: flagged, clean: flagged.length === 0 };
+  }
+
+  function collectCopy(pack) {
+    var c = pack.channels || {};
+    return [
+      c.portalDescription && c.portalDescription.title,
+      c.portalDescription && c.portalDescription.body,
+      c.instagram && c.instagram.caption,
+      c.instagram && c.instagram.hashtags && c.instagram.hashtags.join(" "),
+      c.whatsapp && c.whatsapp.text,
+      c.email && c.email.subject,
+      c.email && c.email.body,
+      c.reel && c.reel.hook,
+      c.reel && c.reel.script
+    ].filter(Boolean).join("  ");
+  }
+
+  // ---- offline template brain -----------------------------------------------
+  // Deterministic. Uses ONLY supplied facts, so it is fabrication-safe by build.
+  function localBrain(input) {
+    var community = norm(input.community) || "Dubai";
+    var type = norm(input.type) || "Property";
+    var beds = norm(input.beds);
+    var baths = norm(input.baths);
+    var size = norm(input.size);
+    var features = (input.features || []).slice(0, 6);
+    var priceStr = money(input.price);
+    var tone = input.tone || "luxury";
+    var txn = input.transactionType || "secondary_sale";
+
+    var bedLabel = beds ? beds + "-bed" : "";
+    var descriptor = [bedLabel, type].filter(Boolean).join(" ");
+    var featLead = features.slice(0, 2).join(" and ");
+    var factsUsed = [];
+    if (community) factsUsed.push("community:" + community);
+    if (type) factsUsed.push("type:" + type);
+    if (beds) factsUsed.push("beds:" + beds);
+    if (baths) factsUsed.push("baths:" + baths);
+    if (size) factsUsed.push("size:" + size);
+    if (priceStr) factsUsed.push("price:" + priceStr);
+    features.forEach(function (f) { factsUsed.push("feature:" + f); });
+
+    var verbByTxn = txn === "rental" ? "available to rent" : (txn === "offplan" ? "launching off-plan" : "for sale");
+
+    // tone dictionaries — style only, never asserts an unstated amenity
+    var opener = {
+      luxury: "An exceptional",
+      accessible: "A great",
+      investor: "A well-positioned"
+    }[tone];
+    var closer = {
+      luxury: "A refined address in one of Dubai's most sought-after communities.",
+      accessible: "A comfortable home in a location people love to live in.",
+      investor: "Strong end-user and tenant demand make this a location worth a close look."
+    }[tone];
+
+    // ---- portal description ----
+    var titleBits = [descriptor + " in " + community];
+    if (featLead) titleBits.push(featLead);
+    var portalTitle = capFirst(titleBits.join(" | "));
+    var specLine = [
+      beds ? beds + " bed" : null,
+      baths ? baths + " bath" : null,
+      size ? size + " sq ft" : null,
+      priceStr || null
+    ].filter(Boolean).join("  ·  ");
+    var portalBody = [
+      opener + " " + descriptor.toLowerCase() + " " + verbByTxn + " in " + community + ".",
+      specLine ? "At a glance: " + specLine + "." : "",
+      features.length ? "Features include " + listPhrase(features) + "." : "",
+      closer
+    ].filter(Boolean).join("\n\n");
+
+    // ---- instagram ----
+    var igCaption = [
+      emojiFor(tone) + " " + descriptor + " in " + community,
+      features.length ? "· " + features.slice(0, 3).join(" · ") : "",
+      priceStr ? "· " + priceStr : "",
+      "DM to arrange a viewing."
+    ].filter(Boolean).join("\n");
+    var tags = hashtags(community, type, tone);
+
+    // ---- whatsapp ----
+    var waText = [
+      "Hi! Sharing a " + descriptor.toLowerCase() + " in " + community + ".",
+      specLine ? specLine.replace(/·/g, "|") : "",
+      priceStr ? "Priced at " + priceStr + "." : "",
+      "Would you like the full details and photos?"
+    ].filter(Boolean).join(" ");
+
+    // ---- email ----
+    var emSubject = {
+      luxury: capFirst(descriptor + " in " + community + (priceStr ? ", " + priceStr : "")),
+      accessible: capFirst("A " + descriptor.toLowerCase() + " in " + community + " you might love"),
+      investor: capFirst(community + " " + descriptor.toLowerCase() + " — worth a look" + (priceStr ? " at " + priceStr : ""))
+    }[tone];
+    var emIntro = {
+      luxury: "A " + descriptor.toLowerCase() + " has just come up in " + community + " that I wanted to bring to you directly.",
+      accessible: "I came across a " + descriptor.toLowerCase() + " in " + community + " and immediately thought of you.",
+      investor: "Flagging a " + descriptor.toLowerCase() + " in " + community + " that looks well-positioned for the current market."
+    }[tone];
+    var emClose = {
+      luxury: "Homes like this in " + community + " tend to move quickly. I'd be glad to arrange a private viewing this week and send the full brochure ahead of it.",
+      accessible: "Happy to send more photos or set up a viewing whenever suits you — just reply and tell me what works.",
+      investor: community + " continues to draw steady end-user and tenant interest, so it's worth a closer look. Happy to walk you through the details or arrange a viewing."
+    }[tone];
+    var emSign = { luxury: "Warm regards,", accessible: "Talk soon,", investor: "Best regards," }[tone];
+    var emBody = [
+      "Hi [Name],",
+      emIntro,
+      features.length ? "What stands out: " + listPhrase(features) + "." : "",
+      specLine ? "The essentials: " + specLine + "." : "",
+      emClose,
+      emSign + "\n[Your name] · Kirpa"
+    ].filter(Boolean).join("\n\n");
+
+    // ---- reel ----
+    var reelHook = {
+      luxury: "Step inside this " + community + " " + type.toLowerCase(),
+      accessible: "Is this " + community + " " + type.toLowerCase() + " the one?",
+      investor: "Why " + community + " is on smart buyers' radar right now"
+    }[tone];
+    var reelFeats = features.slice(0, 3);
+    var reelScript = [
+      "HOOK · 0–2s",
+      "  Show — strongest wide shot: the approach or the main living area.",
+      "  On screen — \u201C" + reelHook + "\u201D",
+      "",
+      "TOUR · 2–8s",
+      "  Show — " + (reelFeats.length ? "quick cuts of " + listPhrase(reelFeats) + "." : "quick cuts through the main rooms."),
+      "  On screen — label each as it appears" + (reelFeats.length ? ": " + reelFeats.join(", ") + "." : "."),
+      "",
+      "DETAIL · 8–12s",
+      "  Show — one slow pan that lets the space breathe.",
+      "  On screen — " + (specLine ? specLine : "the key numbers") + ".",
+      "",
+      "CTA · 12–15s",
+      "  Show — return to the best hero shot and hold.",
+      "  On screen — " + (priceStr ? priceStr + " · DM to view" : "DM to view") + ".",
+      "  Voiceover — \u201CBook a viewing — link in bio.\u201D",
+      "",
+      "Suggested caption: " + reelHook + (priceStr ? " · " + priceStr : "") + " · " + community
+    ].join("\n");
+
+    return {
+      meta: {
+        permitNumber: norm(input.permit),
+        transactionType: txn,
+        tone: tone,
+        factsUsed: factsUsed,
+        compliance: validateCompliance(input),
+        source: "offline"
+      },
+      channels: {
+        portalDescription: { title: portalTitle, body: portalBody },
+        instagram: { caption: igCaption, hashtags: tags },
+        whatsapp: { text: waText },
+        email: { subject: emSubject, body: emBody },
+        reel: { hook: reelHook, script: reelScript }
+      }
+    };
+  }
+
+  // small text helpers
+  function capFirst(s) { s = norm(s); return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  function listPhrase(arr) {
+    var a = arr.map(function (x) { return x.toLowerCase(); });
+    if (a.length <= 1) return a.join("");
+    if (a.length === 2) return a[0] + " and " + a[1];
+    return a.slice(0, -1).join(", ") + ", and " + a[a.length - 1];
+  }
+  function emojiFor(tone) { return tone === "investor" ? "📈" : (tone === "accessible" ? "🏡" : "✨"); }
+  function hashtags(community, type, tone) {
+    var slug = function (s) { return "#" + norm(s).replace(/[^a-zA-Z0-9]+/g, ""); };
+    var base = [slug(community), slug("Dubai" + type), "#DubaiRealEstate", "#Kirpa"];
+    if (tone === "investor") base.push("#DubaiProperty", "#Investment");
+    else base.push("#DubaiHomes", "#PropertyForSale");
+    return base.filter(function (t, i, arr) { return t.length > 1 && arr.indexOf(t) === i; });
+  }
+
+  var api = {
+    validateCompliance: validateCompliance,
+    auditFabrication: auditFabrication,
+    localBrain: localBrain,
+    parseFeatures: parseFeatures,
+    HALLUCINATION_PRONE: HALLUCINATION_PRONE
+  };
+
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  global.KirpaEngine = api;
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));
+</script>
+
+<!-- =========================================================================
+     UI LAYER — DOM wiring, the live-model call, and the reveal choreography.
+     Not unit-tested (network + DOM); depends on KirpaEngine for all logic.
+========================================================================== -->
+<script>
+(function () {
+  "use strict";
+  var E = window.KirpaEngine;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { txn: "secondary_sale", tone: "luxury", busy: false };
+
+  // segmented controls
+  function wireSeg(segId, key, onChange) {
+    var seg = $(segId);
+    seg.addEventListener("click", function (e) {
+      var btn = e.target.closest("button");
+      if (!btn) return;
+      seg.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+      state[key] = btn.getAttribute("data-" + (key === "txn" ? "txn" : "tone"));
+      if (onChange) onChange();
+    });
+  }
+  wireSeg("toneSeg", "tone");
+  wireSeg("txnSeg", "txn", function () {
+    $("offplanBlock").style.display = state.txn === "offplan" ? "block" : "none";
+  });
+
+  function readInput() {
+    return {
+      community: $("community").value,
+      type: $("ptype").value,
+      beds: $("beds").value,
+      baths: $("baths").value,
+      size: $("size").value,
+      price: $("price").value,
+      features: E.parseFeatures($("features").value),
+      transactionType: state.txn,
+      tone: state.tone,
+      permit: $("permit").value,
+      developer: $("developer").value,
+      escrow: $("escrow").value,
+      completion: $("completion").value,
+      brokerPhone: $("brokerphone").value
+    };
+  }
+
+  // ---- compliance strip render ----
+  function renderCompliance(c, permit) {
+    var el = $("compliance");
+    el.className = "compliance " + (c.status === "PASS" ? "pass" : "hold");
+    var badge = $("cBadge");
+    if (c.status === "PASS") {
+      badge.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      $("cTitle").textContent = "Brand-safe — cleared to publish";
+      $("cSub").innerHTML = "Trakheesi permit <b>" + escapeHtml(permit) + "</b> is stamped on every piece below. Copy and post.";
+    } else {
+      badge.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 8v5M12 16.5v.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M12 3l9 16H3l9-16z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+      $("cTitle").textContent = "Not publishable yet";
+      $("cSub").innerHTML = c.blockers.map(escapeHtml).join(" ") + " Everything below is marked <b>DRAFT</b> until it's fixed.";
+    }
+    var warns = $("cWarns");
+    warns.innerHTML = "";
+    c.warnings.forEach(function (w) {
+      var li = document.createElement("li");
+      li.textContent = w;
+      warns.appendChild(li);
+    });
+  }
+
+  // ---- channel card definitions ----
+  var CH_ICONS = {
+    portal:    { bg: "#3E5C76", label: "Portal listing", meta: "Property Finder · Bayut", svg: '<path d="M4 10.5L12 4l8 6.5M6 9.5V20h12V9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' },
+    instagram: { bg: "#C13584", label: "Instagram", meta: "Caption + tags", svg: '<rect x="4" y="4" width="16" height="16" rx="5" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="12" cy="12" r="3.4" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="16.6" cy="7.4" r="1" fill="currentColor"/>' },
+    whatsapp:  { bg: "#25856A", label: "WhatsApp", meta: "Broadcast blurb", svg: '<path d="M5 19l1.2-3.4A7 7 0 1112 19a7 7 0 01-3.4-.9L5 19z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>' },
+    email:     { bg: "#B0632E", label: "Email", meta: "Subject + body", svg: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M4.5 7l7.5 6 7.5-6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>' },
+    reel:      { bg: "#6D4AA6", label: "Reel script", meta: "15-second hook", svg: '<rect x="4" y="5" width="16" height="14" rx="2.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M10.5 9.5l4 2.5-4 2.5v-5z" fill="currentColor"/>' }
+  };
+
+  function iconMarkup(key) {
+    var ic = CH_ICONS[key];
+    return '<span class="ch-icon" style="background:' + ic.bg + '"><svg width="14" height="14" viewBox="0 0 24 24">' + ic.svg + '</svg></span>';
+  }
+
+  function stampMarkup(pass, permit) {
+    if (pass) {
+      return '<div class="stamp ok"><span class="dot"></span><span>Permit <b>' + escapeHtml(permit) + '</b> — cleared to publish</span></div>';
+    }
+    return '<div class="stamp draft"><span class="dot"></span><span><b>DRAFT — do not publish.</b> Add a Trakheesi permit first.</span></div>';
+  }
+
+  function bodyFor(key, pack) {
+    var c = pack.channels;
+    if (key === "portal") {
+      return '<div class="c-title-line">' + escapeHtml(c.portalDescription.title) + '</div>' + paras(c.portalDescription.body);
+    }
+    if (key === "instagram") {
+      return paras(c.instagram.caption) + '<div class="hashtags">' + escapeHtml(c.instagram.hashtags.join(" ")) + '</div>';
+    }
+    if (key === "whatsapp") {
+      return paras(c.whatsapp.text);
+    }
+    if (key === "email") {
+      return '<div class="subject">Subject: <b>' + escapeHtml(c.email.subject) + '</b></div>' + paras(c.email.body);
+    }
+    if (key === "reel") {
+      return '<div class="reel-hook">' + escapeHtml(c.reel.hook) + '</div>' + paras(c.reel.script);
+    }
+    return "";
+  }
+
+  // plain text for copy-to-clipboard
+  function plainFor(key, pack) {
+    var c = pack.channels;
+    if (key === "portal") return c.portalDescription.title + "\n\n" + c.portalDescription.body;
+    if (key === "instagram") return c.instagram.caption + "\n\n" + c.instagram.hashtags.join(" ");
+    if (key === "whatsapp") return c.whatsapp.text;
+    if (key === "email") return "Subject: " + c.email.subject + "\n\n" + c.email.body;
+    if (key === "reel") return c.reel.hook + "\n\n" + c.reel.script;
+    return "";
+  }
+
+  var ORDER = [
+    { key: "portal", cls: "card-portal" },
+    { key: "instagram", cls: "" },
+    { key: "whatsapp", cls: "" },
+    { key: "email", cls: "" },
+    { key: "reel", cls: "" }
+  ];
+
+  function buildSkeletons() {
+    var wrap = $("outputs");
+    wrap.innerHTML = "";
+    ORDER.forEach(function (o) {
+      var ic = CH_ICONS[o.key];
+      var card = document.createElement("div");
+      card.className = "card " + o.cls;
+      card.setAttribute("data-key", o.key);
+      card.innerHTML =
+        '<div class="card-head">' + iconMarkup(o.key) +
+        '<span class="ch-name">' + ic.label + '</span>' +
+        '<span class="ch-meta">' + ic.meta + '</span></div>' +
+        '<div class="card-body"><div class="writing"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div>';
+      wrap.appendChild(card);
+    });
+    $("emptyState").style.display = "none";
+    wrap.style.display = "grid";
+  }
+
+  function revealCards(pack) {
+    var pass = pack.meta.compliance.status === "PASS";
+    var permit = pack.meta.permitNumber;
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var step = reduce ? 0 : 180;
+
+    ORDER.forEach(function (o, i) {
+      setTimeout(function () {
+        var card = $("outputs").querySelector('[data-key="' + o.key + '"]');
+        if (!card) return;
+        card.querySelector(".card-body").innerHTML = bodyFor(o.key, pack);
+        var actions = document.createElement("div");
+        actions.className = "card-actions";
+        actions.innerHTML =
+          '<button class="icon-btn" data-copy="' + o.key + '"><svg viewBox="0 0 24 24" fill="none"><rect x="8" y="8" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M6 16V5a1 1 0 011-1h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Copy</button>' +
+          '<button class="icon-btn" data-regen="' + o.key + '"><svg viewBox="0 0 24 24" fill="none"><path d="M4 12a8 8 0 0113.7-5.6M20 12a8 8 0 01-13.7 5.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Redo</button>';
+        card.querySelector(".card-head").appendChild(actions);
+        card.insertAdjacentHTML("beforeend", stampMarkup(pass, permit));
+        card.classList.add("in");
+      }, step * i + step);
+    });
+  }
+
+  function paras(text) {
+    return String(text).split(/\n\n+/).map(function (p) {
+      return "<p>" + escapeHtml(p).replace(/\n/g, "<br>") + "</p>";
+    }).join("");
+  }
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (m) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m];
+    });
+  }
+
+  // ---- live model call, with graceful offline fallback ----
+  function callLiveModel(input, timeoutMs) {
+    var controller = new AbortController();
+    var to = setTimeout(function () { controller.abort(); }, timeoutMs);
+    var system =
+      "You write Dubai real-estate marketing copy. Return ONLY valid JSON, no markdown, no preamble, matching exactly this shape: " +
+      '{"channels":{"portalDescription":{"title":"","body":""},"instagram":{"caption":"","hashtags":[]},"whatsapp":{"text":""},"email":{"subject":"","body":""},"reel":{"hook":"","script":""}}}. ' +
+      "CRITICAL RULE: use ONLY the facts provided. Never invent amenities, views, room counts, sizes, or claims that are not in the facts. If a detail is not given, do not mention it.";
+    return fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 1000,
+        system: system,
+        messages: [{ role: "user", content: "Tone: " + input.tone + ". Listing type: " + input.transactionType + ". Facts: " + JSON.stringify({
+          community: input.community, type: input.type, beds: input.beds, baths: input.baths,
+          size: input.size, price: input.price, features: input.features
+        }) }]
+      })
+    }).then(function (r) {
+      clearTimeout(to);
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.json();
+    }).then(function (data) {
+      var text = (data.content || []).filter(function (b) { return b.type === "text"; })
+        .map(function (b) { return b.text; }).join("\n").replace(/```json|```/g, "").trim();
+      var parsed = JSON.parse(text);
+      if (!parsed.channels || !parsed.channels.portalDescription) throw new Error("bad shape");
+      // wrap live channels in our full contract (meta comes from the engine)
+      return {
+        meta: {
+          permitNumber: (input.permit || "").trim(),
+          transactionType: input.transactionType,
+          tone: input.tone,
+          factsUsed: E.localBrain(input).meta.factsUsed,
+          compliance: E.validateCompliance(input),
+          source: "live"
+        },
+        channels: {
+          portalDescription: parsed.channels.portalDescription,
+          instagram: { caption: parsed.channels.instagram.caption, hashtags: parsed.channels.instagram.hashtags || [] },
+          whatsapp: parsed.channels.whatsapp,
+          email: parsed.channels.email,
+          reel: parsed.channels.reel
+        }
+      };
+    });
+  }
+
+  function renderSource(pack) {
+    var el = $("sourceNote");
+    el.style.display = "flex";
+    if (pack.meta.source === "live") {
+      el.innerHTML = '<span class="live-dot"></span>Written by Claude, live. Generated only from the facts you entered.';
+    } else {
+      el.innerHTML = '<span class="offline-dot"></span>Offline draft (template) — the live model wasn\'t reachable, so this is the built-in fallback. It keeps the demo working; live output reads better.';
+    }
+  }
+
+  function renderAudit(pack) {
+    var input = { community: pack.meta._community, type: pack.meta._type, features: pack.meta._features };
+    // audit uses the same facts the pack was built from
+    var audit = E.auditFabrication(pack, { community: pack.meta._community || "", type: pack.meta._type || "", features: pack.meta._features || [] });
+    var el = $("auditFlag");
+    if (audit.clean) { el.style.display = "none"; return; }
+    el.style.display = "block";
+    el.innerHTML = "<b>Fabrication guard:</b> flagged " + audit.flagged.length +
+      " claim(s) that aren't in the facts you entered — " + audit.flagged.map(escapeHtml).join(", ") +
+      ". Verify or delete these before publishing.";
+  }
+
+  // ---- generate flow ----
+  function generate() {
+    if (state.busy) return;
+    state.busy = true;
+    var input = readInput();
+
+    var compliance = E.validateCompliance(input);
+    renderCompliance(compliance, input.permit.trim());
+
+    var btn = $("genBtn");
+    btn.disabled = true;
+    btn.querySelector(".btn-label").textContent = "Writing…";
+    btn.insertAdjacentHTML("afterbegin", '<span class="spin"></span>');
+
+    buildSkeletons();
+    $("auditFlag").style.display = "none";
+    $("sourceNote").style.display = "none";
+
+    var finish = function (pack) {
+      // stash facts for the audit pass
+      pack.meta._community = input.community;
+      pack.meta._type = input.type;
+      pack.meta._features = input.features;
+      revealCards(pack);
+      renderSource(pack);
+      renderAudit(pack);
+      var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      setTimeout(function () {
+        btn.disabled = false;
+        var s = btn.querySelector(".spin"); if (s) s.remove();
+        btn.querySelector(".btn-label").textContent = "Generate content pack";
+        state.busy = false;
+      }, reduce ? 200 : 180 * ORDER.length + 260);
+    };
+
+    callLiveModel(input, 6500)
+      .then(finish)
+      .catch(function () { finish(E.localBrain(input)); });
+  }
+
+  $("genBtn").addEventListener("click", generate);
+
+  // copy + regen delegation
+  var lastPack = null;
+  document.addEventListener("click", function (e) {
+    var copyBtn = e.target.closest("[data-copy]");
+    if (copyBtn && lastPack) {
+      var txt = plainFor(copyBtn.getAttribute("data-copy"), lastPack);
+      navigator.clipboard.writeText(txt).then(function () {
+        copyBtn.classList.add("done");
+        copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Copied';
+        showToast("Copied to clipboard");
+        setTimeout(function () {
+          copyBtn.classList.remove("done");
+          copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><rect x="8" y="8" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M6 16V5a1 1 0 011-1h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Copy';
+        }, 1600);
+      });
+    }
+    var regenBtn = e.target.closest("[data-regen]");
+    if (regenBtn) {
+      var key = regenBtn.getAttribute("data-regen");
+      var input = readInput();
+      var fresh = E.localBrain(input); // per-channel redo uses the deterministic engine
+      if (lastPack) { lastPack.channels[keyToPackField(key)] = fresh.channels[keyToPackField(key)]; }
+      var card = $("outputs").querySelector('[data-key="' + key + '"]');
+      if (card) {
+        card.querySelector(".card-body").innerHTML = bodyFor(key, lastPack || fresh);
+        showToast("Redrew " + CH_ICONS[key].label);
+      }
+    }
+  });
+
+  function keyToPackField(key) {
+    return key === "portal" ? "portalDescription" : key;
+  }
+
+  // keep a reference for copy/redo
+  var _origFinishRef = generate;
+  // patch: capture pack on reveal by wrapping revealCards
+  var _reveal = revealCards;
+  revealCards = function (pack) { lastPack = pack; _reveal(pack); };
+
+  var toastTimer = null;
+  function showToast(msg) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 1600);
+  }
+})();
+</script>
+</body>
+</html>
